@@ -1,0 +1,139 @@
+# ============================================================
+# STAT 252 — Spring 2026 Canvas Module Configuration
+# Cal Poly San Luis Obispo
+# ============================================================
+# Classes meet Monday and Wednesday only.
+# Academic holidays sourced from Cal Poly Registrar.
+# ============================================================
+
+quarter:
+  name: "Spring 2026"
+  start_date: "2026-03-30"
+  end_date: "2026-06-05"
+  finals_start: "2026-06-08"
+  finals_end: "2026-06-12"
+  class_days: ["Monday", "Wednesday"]
+
+course:
+  name: "STAT 252"
+  full_title: "Statistical Inference for Management II"
+  canvas_course_id: null  # <-- Set this before running the script
+
+instructor:
+  name: "Dr. Immanuel Williams"
+  department: "Statistics Department"
+
+# ============================================================
+# Holidays & Important Dates
+# These are automatically inserted as text headers in the
+# appropriate weekly module.
+# ============================================================
+holidays:
+  - date: "2026-03-31"
+    name: "César Chávez Day (Academic Holiday)"
+    note: "Tuesday — does not affect Mon/Wed class meetings"
+
+  - date: "2026-05-25"
+    name: "Memorial Day (Academic Holiday)"
+    note: "Monday — NO CLASS"
+
+important_dates:
+  - date: "2026-04-13"
+    name: "End of Second Week of Instruction"
+
+  - date: "2026-04-20"
+    name: "Census Date (End of Third Week)"
+
+  - date: "2026-05-21"
+    name: "Twenty Percent of Instruction Remaining"
+
+  - date: "2026-06-05"
+    name: "Last Day of Classes"
+
+  - date: "2026-06-06"
+    name: "Common Final Exams (Optional)"
+
+# ============================================================
+# Module Structure
+# Each module = 1 week.
+# Standard headers appear in every module.
+# Labs and Exams appear only in specified weeks.
+# ============================================================
+
+module_defaults:
+  standard_headers:
+    - "Notes"
+    - "Check-in Solutions"
+    - "Homework"
+
+  lab_weeks: [2, 4, 6, 8]
+  lab_header: "Lab"
+
+  exam_weeks: [3, 6, 9]
+  exam_header: "Exam"
+
+# ============================================================
+# Weekly Modules
+# Auto-generated date ranges (Monday–Friday of each week).
+# Override titles, add custom headers, or annotate as needed.
+# ============================================================
+weeks:
+  - week: 1
+    start: "2026-03-30"
+    end: "2026-04-03"
+    topic: "Review — CI for Proportions, HT for Means"
+    custom_headers: []
+
+  - week: 2
+    start: "2026-04-06"
+    end: "2026-04-10"
+    topic: "Two-Sample Inference (Independent Means)"
+    custom_headers: []
+
+  - week: 3
+    start: "2026-04-13"
+    end: "2026-04-17"
+    topic: "Two-Sample Inference (Paired, Proportions)"
+    custom_headers: []
+
+  - week: 4
+    start: "2026-04-20"
+    end: "2026-04-24"
+    topic: "Categorical Data Analysis (Chi-Square)"
+    custom_headers: []
+
+  - week: 5
+    start: "2026-04-27"
+    end: "2026-05-01"
+    topic: "One-Way ANOVA & Multiple Comparisons"
+    custom_headers: []
+
+  - week: 6
+    start: "2026-05-04"
+    end: "2026-05-08"
+    topic: "Simple Linear Regression"
+    custom_headers: []
+
+  - week: 7
+    start: "2026-05-11"
+    end: "2026-05-15"
+    topic: "Multiple Regression & Model Evaluation"
+    custom_headers: []
+
+  - week: 8
+    start: "2026-05-18"
+    end: "2026-05-22"
+    topic: "Regression Diagnostics & Advanced Topics"
+    custom_headers: []
+
+  - week: 9
+    start: "2026-05-25"
+    end: "2026-05-29"
+    topic: "Time Series & Forecasting"
+    custom_headers: []
+
+  - week: 10
+    start: "2026-06-01"
+    end: "2026-06-05"
+    topic: "Statistical Quality Control & Review"
+    custom_headers: []
