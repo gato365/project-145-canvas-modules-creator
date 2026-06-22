@@ -2,27 +2,32 @@
 """
 canvas_module_creator.py
 ========================
-Reads a YAML configuration file and generates Canvas LMS modules
-with structured text headers for a 10-week quarter.
+Reads a YAML configuration file from the classes/ directory and
+generates Canvas LMS modules with structured text headers.
 
 Usage:
+    # Preview (no API calls):
+    python canvas_module_creator.py stat252_spring2026.yaml --dry-run
+
+    # Create modules on Canvas:
     python canvas_module_creator.py stat252_spring2026.yaml
 
 Requirements:
     pip install canvasapi pyyaml
 
-Environment:
-    Set CANVAS_API_URL and CANVAS_API_KEY as environment variables,
-    or pass them as command-line arguments.
+Setup:
+    1. Place your Canvas API token in api_key.txt (same directory
+       as this script). The file should contain only the token.
+    2. Set the Canvas course ID in the COURSE_IDS section below.
+    3. Place YAML config files in the classes/ directory.
 
 Author: Dr. Immanuel Williams
         Statistics Department, Cal Poly San Luis Obispo
 """
 
 import argparse
-import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -34,29 +39,145 @@ except ImportError:
     CANVASAPI_AVAILABLE = False
 
 
+# ╔════════════════════════════════════════════════════════════╗
+# ║                  CONFIGURATION SECTION                    ║
+# ╠════════════════════════════════════════════════════════════╣
+# ║  Edit the values below to match your setup.               ║
+# ╚════════════════════════════════════════════════════════════╝
+
+# ── Canvas API ───────────────────────────────────────────────
+CANVAS_API_URL = "https://canvas.calpoly.edu"
+API_KEY_FILE = "api_key.txt"  # Plain-text file with your token
+
+# ── Course IDs ───────────────────────────────────────────────
+# Map each course name (must match the 'name' field in the YAML)
+# to its Canvas course ID. Find your course ID in the Canvas URL:
+#   https://calpoly.instructure.com/courses/<COURSE_ID>
+#
+# Example:
+#   "STAT 252": 123456,
+#   "STAT 331": 789012,
+COURSE_IDS = {
+    "STAT 252": 183860,   # <-- Replace None with your Canvas course ID
+    # "STAT 331": None,
+    # "STAT 324": None,
+}
+
+# ── Directory for YAML configs ───────────────────────────────
+YAML_DIR = "classes"
+
+
 # ──────────────────────────────────────────────────────────────
-# Helpers
+# API Key Loader
 # ──────────────────────────────────────────────────────────────
 
-def load_config(yaml_path: str) -> dict:
-    """Load and validate the YAML configuration file."""
-    path = Path(yaml_path)
-    if not path.exists():
-        print(f"ERROR: Config file not found: {yaml_path}")
+def load_api_key() -> str:
+    """
+    Read the Canvas API token from api_key.txt.
+
+    The file should contain a single line with the token and
+    nothing else. Whitespace is stripped automatically.
+
+    Returns
+    -------
+    str
+        The API token.
+    """
+    script_dir = Path(__file__).resolve().parent
+    key_path = script_dir / API_KEY_FILE
+
+    if not key_path.exists():
+        print(f"ERROR: API key file not found: {key_path}")
+        print(f"       Create '{API_KEY_FILE}' in the same directory")
+        print(f"       as this script with your Canvas API token.")
         sys.exit(1)
 
-    with open(path, "r") as f:
+    token = key_path.read_text().strip()
+
+    if not token:
+        print(f"ERROR: '{API_KEY_FILE}' is empty. Add your Canvas API token.")
+        sys.exit(1)
+
+    return token
+
+
+def get_course_id(course_name: str) -> int:
+    """
+    Look up the Canvas course ID from the COURSE_IDS dictionary.
+
+    Parameters
+    ----------
+    course_name : str
+        The course name as it appears in the YAML config.
+
+    Returns
+    -------
+    int
+        The Canvas course ID.
+    """
+    course_id = COURSE_IDS.get(course_name)
+
+    if course_id is None:
+        print(f"ERROR: No Canvas course ID set for '{course_name}'.")
+        print(f"       Open canvas_module_creator.py and set it in")
+        print(f"       the COURSE_IDS section near the top of the file.")
+        print(f"")
+        print(f"       Current COURSE_IDS entries:")
+        for name, cid in COURSE_IDS.items():
+            status = cid if cid else "(not set)"
+            print(f"         \"{name}\": {status}")
+        sys.exit(1)
+
+    return course_id
+
+
+# ──────────────────────────────────────────────────────────────
+# YAML Loader
+# ──────────────────────────────────────────────────────────────
+
+def load_config(yaml_filename: str) -> dict:
+    """
+    Load and validate a YAML configuration file from the classes/
+    directory.
+
+    Parameters
+    ----------
+    yaml_filename : str
+        Filename (not path) of the YAML file inside classes/.
+
+    Returns
+    -------
+    dict
+        Parsed configuration.
+    """
+    script_dir = Path(__file__).resolve().parent
+    given = Path(yaml_filename)
+    if given.is_absolute() or given.exists():
+        yaml_path = given.resolve()
+    else:
+        yaml_path = script_dir / YAML_DIR / yaml_filename
+
+    if not yaml_path.exists():
+        print(f"ERROR: Config file not found: {yaml_path}")
+        print(f"       Make sure the file is in the '{YAML_DIR}/' directory.")
+        sys.exit(1)
+
+    with open(yaml_path, "r") as f:
         config = yaml.safe_load(f)
 
     # Validate required keys
     required = ["quarter", "course", "module_defaults", "weeks"]
     for key in required:
         if key not in config:
-            print(f"ERROR: Missing required key '{key}' in config.")
+            print(f"ERROR: Missing required key '{key}' in {yaml_filename}.")
             sys.exit(1)
 
     return config
 
+
+# ──────────────────────────────────────────────────────────────
+# Helpers
+# ──────────────────────────────────────────────────────────────
 
 def format_date_range(start_str: str, end_str: str) -> str:
     """
@@ -131,56 +252,96 @@ def build_module_items(week: dict, config: dict) -> list:
 
 
 # ──────────────────────────────────────────────────────────────
-# Canvas API interaction
+# Canvas API Interaction
 # ──────────────────────────────────────────────────────────────
 
-def create_modules(config: dict, api_url: str, api_key: str,
-                   dry_run: bool = False):
+def create_modules(config: dict, dry_run: bool = False):
     """
     Create Canvas modules and text headers from the config.
+
+    The API key is read from api_key.txt and the course ID is
+    looked up from the COURSE_IDS section at the top of this file.
 
     Parameters
     ----------
     config : dict
         Parsed YAML configuration.
-    api_url : str
-        Canvas instance URL (e.g., https://calpoly.instructure.com).
-    api_key : str
-        Canvas API access token.
     dry_run : bool
         If True, print what would be created without calling the API.
     """
-    course_id = config["course"].get("canvas_course_id")
-    if not course_id and not dry_run:
-        print("ERROR: 'canvas_course_id' is not set in the config.")
-        print("       Set it in the YAML file or use --dry-run to preview.")
-        sys.exit(1)
+    course_name = config["course"]["name"]
+    quarter_name = config["quarter"]["name"]
 
     if not dry_run:
+        # Resolve course ID from COURSE_IDS section
+        course_id = get_course_id(course_name)
+
         if not CANVASAPI_AVAILABLE:
             print("ERROR: canvasapi not installed. Run: pip install canvasapi")
             sys.exit(1)
-        canvas = Canvas(api_url, api_key)
+
+        # Read API key from file
+        api_key = load_api_key()
+
+        canvas = Canvas(CANVAS_API_URL, api_key)
         course = canvas.get_course(course_id)
-        print(f"Connected to course: {course.name} (ID: {course_id})")
+        print(f"Connected to: {course.name} (ID: {course_id})")
+        print(f"API URL:      {CANVAS_API_URL}")
+        print(f"API key:      {API_KEY_FILE} (loaded)")
     else:
         print("=" * 60)
         print("  DRY RUN — No Canvas API calls will be made")
+        print(f"  Course:   {course_name}")
+        print(f"  Quarter:  {quarter_name}")
+        print(f"  API key:  {API_KEY_FILE} (not read in dry-run)")
+
+        # Show course ID status even in dry run
+        cid = COURSE_IDS.get(course_name)
+        if cid:
+            print(f"  Course ID: {cid}")
+        else:
+            print(f"  Course ID: (not set — update COURSE_IDS before running)")
         print("=" * 60)
 
-    quarter_name = config["quarter"]["name"]
-    course_name = config["course"]["name"]
+    # ── General Information module (position 1) ──
+    gen_info = config.get("general_info_module")
+    if gen_info:
+        gi_title = gen_info.get("title", "General Information")
+        gi_headers = gen_info.get("headers", [])
+        if dry_run:
+            print(f"\n{'─' * 50}")
+            print(f"MODULE: {gi_title}")
+            print(f"  Items:")
+            for i, item in enumerate(gi_headers, 1):
+                print(f"    {i}. [Text Header] {item}")
+        else:
+            gi_module = course.create_module(
+                module={"name": gi_title, "position": 1}
+            )
+            print(f"\n✓ Created module: {gi_title}")
+            for position, item_title in enumerate(gi_headers, 1):
+                gi_module.create_module_item(
+                    module_item={
+                        "type": "SubHeader",
+                        "title": item_title,
+                        "position": position,
+                    }
+                )
+                print(f"  + {item_title}")
 
     for week in config["weeks"]:
         week_num = week["week"]
         date_range = format_date_range(week["start"], week["end"])
         topic = week.get("topic", "")
 
-        # Module title format: "Week 1: March 30 – April 3"
+        # Module title: "Week 1: March 30 – April 3"
         module_title = f"Week {week_num}: {date_range}"
 
-        # Build the list of text header items
+        # Build text header items
         items = build_module_items(week, config)
+
+        # Position is offset by 1 if a general info module is present
+        position = week_num + (1 if gen_info else 0)
 
         if dry_run:
             print(f"\n{'─' * 50}")
@@ -191,37 +352,38 @@ def create_modules(config: dict, api_url: str, api_key: str,
             for i, item in enumerate(items, 1):
                 print(f"    {i}. [Text Header] {item}")
         else:
-            # Create the module
+            # Create the module on Canvas
             module = course.create_module(
                 module={
                     "name": module_title,
-                    "position": week_num,
+                    "position": position,
                 }
             )
             print(f"\n✓ Created module: {module_title}")
 
             # Create text header items within the module
-            for position, item_title in enumerate(items, 1):
+            for pos, item_title in enumerate(items, 1):
                 module.create_module_item(
                     module_item={
                         "type": "SubHeader",
                         "title": item_title,
-                        "position": position,
+                        "position": pos,
                     }
                 )
                 print(f"  + {item_title}")
 
     # ── Summary ──
-    total_modules = len(config["weeks"])
-    total_items = sum(
+    gi_count = len(gen_info.get("headers", [])) if gen_info else 0
+    total_modules = len(config["weeks"]) + (1 if gen_info else 0)
+    total_items = gi_count + sum(
         len(build_module_items(w, config)) for w in config["weeks"]
     )
 
     print(f"\n{'=' * 50}")
     if dry_run:
-        print(f"DRY RUN COMPLETE")
+        print("DRY RUN COMPLETE")
     else:
-        print(f"CREATION COMPLETE")
+        print("CREATION COMPLETE")
     print(f"  Course:  {course_name} ({quarter_name})")
     print(f"  Modules: {total_modules}")
     print(f"  Items:   {total_items} text headers")
@@ -236,7 +398,16 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description="Generate Canvas modules from a YAML config file.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
+        epilog=f"""
+Setup:
+  1. Put your Canvas API token in '{API_KEY_FILE}'
+     (same directory as this script, one line, no quotes).
+
+  2. Set your Canvas course ID in the COURSE_IDS dict
+     at the top of this script.
+
+  3. Place YAML config files in the '{YAML_DIR}/' directory.
+
 Examples:
   # Preview what will be created (no API calls):
   python canvas_module_creator.py stat252_spring2026.yaml --dry-run
@@ -244,34 +415,22 @@ Examples:
   # Create modules on Canvas:
   python canvas_module_creator.py stat252_spring2026.yaml
 
-  # Override API settings:
-  python canvas_module_creator.py stat252_spring2026.yaml \\
-      --api-url https://calpoly.instructure.com \\
-      --api-key YOUR_TOKEN_HERE
-
-Environment Variables:
-  CANVAS_API_URL   Canvas instance URL
-  CANVAS_API_KEY   Canvas API access token
+File Structure:
+  canvas_module_creator.py   ← this script
+  api_key.txt                ← your Canvas API token
+  {YAML_DIR}/
+    stat252_spring2026.yaml  ← course config
+    stat331_spring2026.yaml  ← another course (optional)
         """,
     )
     parser.add_argument(
         "config",
-        help="Path to the YAML configuration file.",
+        help=f"YAML filename inside the '{YAML_DIR}/' directory.",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Preview module structure without creating anything on Canvas.",
-    )
-    parser.add_argument(
-        "--api-url",
-        default=os.environ.get("CANVAS_API_URL", "https://calpoly.instructure.com"),
-        help="Canvas API URL (default: $CANVAS_API_URL or calpoly.instructure.com).",
-    )
-    parser.add_argument(
-        "--api-key",
-        default=os.environ.get("CANVAS_API_KEY", ""),
-        help="Canvas API token (default: $CANVAS_API_KEY).",
     )
     return parser.parse_args()
 
@@ -279,23 +438,11 @@ Environment Variables:
 def main():
     args = parse_args()
 
-    # Load config
+    # Load config from classes/ directory
     config = load_config(args.config)
 
-    # Validate API key if not dry run
-    if not args.dry_run and not args.api_key:
-        print("ERROR: No Canvas API key provided.")
-        print("       Set CANVAS_API_KEY env var or use --api-key.")
-        print("       Or use --dry-run to preview without an API key.")
-        sys.exit(1)
-
-    # Run
-    create_modules(
-        config=config,
-        api_url=args.api_url,
-        api_key=args.api_key,
-        dry_run=args.dry_run,
-    )
+    # Create modules (API key and course ID are resolved internally)
+    create_modules(config=config, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

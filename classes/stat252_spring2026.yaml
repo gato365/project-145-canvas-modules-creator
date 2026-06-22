@@ -17,7 +17,7 @@ quarter:
 course:
   name: "STAT 252"
   full_title: "Statistical Inference for Management II"
-  canvas_course_id: null  # <-- Set this before running the script
+  # NOTE: Canvas course ID is set in canvas_module_creator.py (COURSE_IDS section)
 
 instructor:
   name: "Dr. Immanuel Williams"
@@ -59,6 +59,15 @@ important_dates:
 # Standard headers appear in every module.
 # Labs and Exams appear only in specified weeks.
 # ============================================================
+
+general_info_module:
+  title: "General Information"
+  headers:
+    - "Syllabus"
+    - "Course Schedule"
+    - "Office Hours"
+    - "Gradescope"
+    - "iClicker"
 
 module_defaults:
   standard_headers:
